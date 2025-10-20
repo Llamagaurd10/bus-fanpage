@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Bus Fanpage</title>
+<script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+<style>
+body { font-family: sans-serif; max-width: 800px; margin: auto; }
+.photo { margin: 10px; display: inline-block; }
+#chatBox { border: 1px solid #ccc; padding: 10px; height: 200px; overflow-y: scroll; }
+</style>
+</head>
+<body>
+
+<h1>Bus Fanpage</h1>
+
+<h2>Upload Photo</h2>
+<form id="uploadForm">
+<input type="text" name="username" placeholder="Your username" required>
+<input type="text" name="company" placeholder="Company name" required>
+<input type="file" name="photo" required>
+<button>Upload</button>
+</form>
+
+<h2>Photos</h2>
+<div id="photos"></div>
+
+<h2>Chat</h2>
+<input type="text" id="chatUser" placeholder="Your username">
+<input type="text" id="chatCompany" placeholder="Company">
+<input type="text" id="chatMsg" placeholder="Message">
+<button onclick="sendMessage()">Send</button>
+<div id="chatBox"></div>
+
+<script>
+const api = 'http://localhost:5000';
+const socket = io(api);
+
+// Upload form
+document.getElementById('uploadForm').onsubmit = async e => {
+    e.preventDefault();
+    const form = new FormData(e.target);
+    await fetch(`${api}/upload`, { method: 'POST', body: form });
+};
+
+// Load photos
+async function loadPhotos() {
+    const res = await fetch(`${api}/photos`);
+    const photos = await res.json();
+    const container = document.getElementById('photos');
+    container.innerHTML = '';
+    photos.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'photo';
+        div.innerHTML = `<img src="http://localhost:5000/uploads/${p.image}" width="150"><br>
+                         ${p.user} - ${p.company}<br>
+                         Likes: <span id="like-${p._id}">${p.likes}</span> 
+                         <button onclick="likePhoto('${p._id}')">Like</button>`;
+        container.appendChild(div);
+    });
+}
+loadPhotos();
+
+// Listen for new photo uploads
+socket.on('new-photo', (photo) => loadPhotos());
+
+// Like photo
+async function likePhoto(id) {
+    await fetch(`${api}/like/${id}`, { method: 'POST' });
+}
+
+// Listen for photo likes
+socket.on('like-photo', ({ id, likes }) => {
+    document.getElementById(`like-${id}`).innerText = likes;
+});
+
+// Chat
+let currentCompany = '';
+document.getElementById('chatCompany').addEventListener('change', e => {
+    currentCompany = e.target.value;
+    socket.emit('join-company', currentCompany);
+});
+
+function sendMessage() {
+    const user = document.getElementById('chatUser').value;
+    const message = document.getElementById('chatMsg').value;
+    if (!currentCompany) return alert('Select a company first!');
+    socket.emit('send-message', { user, company: currentCompany, message });
+    document.getElementById('chatMsg').value = '';
+}
+
+// Receive messages
+socket.on('receive-message', (msg) => {
+    const box = document.getElementById('chatBox');
+    box.innerHTML += `<b>${msg.user}:</b> ${msg.message}<br>`;
+    box.scrollTop = box.scrollHeight;
+});
+</script>
+
+</body>
+</html>
